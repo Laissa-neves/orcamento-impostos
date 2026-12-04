@@ -1,0 +1,50 @@
+services:
+  web:
+    build:
+      context: ./web
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:5080}
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # aplica as migrations e grava os dados de exemplo ao subir
+  api:
+    build: ./api
+    restart: unless-stopped
+    ports:
+      - "5080:8080"
+    environment:
+      ConnectionStrings__Banco: Host=db;Port=5432;Database=orcamento;Username=orcamento;Password=${POSTGRES_PASSWORD:-orcamento-local}
+      Cors__Origens__0: http://localhost:3000
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  # sem porta aberta para fora: só a API fala com o banco
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: orcamento
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-orcamento-local}
+      POSTGRES_DB: orcamento
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orcamento"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
