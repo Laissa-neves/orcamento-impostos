@@ -1,0 +1,10 @@
+node_modules
+.next
+.env
+*.tsbuildinfo
+.DS_Store
+bin/
+obj/
+*.user
+.vs/
+TestResults/
