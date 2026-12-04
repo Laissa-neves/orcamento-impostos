@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet restore
+      - run: dotnet build --no-restore -c Release
+      - run: dotnet test --no-build -c Release
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - name: Sobe front, API e banco
+        run: docker compose up --build --detach --wait --wait-timeout 300
+      - name: Confere API, PDF e front
+        run: |
+          curl -fsS http://localhost:5080/health
+          curl -fsS http://localhost:5080/orcamentos/1 | grep -q '"impostoEstimado":1316.30'
+          curl -fsS -o orcamento.pdf http://localhost:5080/orcamentos/1/pdf && head -c 4 orcamento.pdf | grep -q '%PDF'
+          curl -fsS http://localhost:3000 | grep -q 'Orçamento com impostos'
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down --volumes
